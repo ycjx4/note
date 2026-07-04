@@ -1,0 +1,36 @@
+{
+  "map_id": "▁┃━__侧门在上",
+  "display_name": "▁┃━ / 侧门在上",
+  "steps": [
+    {
+      "title": "0-1",
+      "instruction": "右转。",
+      "arrival": "到达1号。"
+    },
+    {
+      "title": "1-2",
+      "instruction": "原路返回，直行，遇到左右分岔后左转直走。",
+      "arrival": "到达2号。"
+    },
+    {
+      "title": "2-3",
+      "instruction": "走来时路的右手方向，大致直行（左）。",
+      "arrival": "到达3号。"
+    },
+    {
+      "title": "3-4",
+      "instruction": "由3号另一侧门出大致直行（右右左）上楼，直行至特征房。",
+      "arrival": "到达4号。"
+    },
+    {
+      "title": "4-5",
+      "instruction": "直行至红房左转直行",
+      "arrival": "到达5号"
+    },
+    {
+      "title": "5-6",
+      "instruction": "上楼",
+      "arrival": "到达6号。"
+    }
+  ]
+}

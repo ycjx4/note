@@ -1,0 +1,51 @@
+{
+  "map_id": "┗__侧门在中",
+  "display_name": "┗ / 侧门在中",
+  "steps": [
+    {
+      "title": "0-1",
+      "instruction": "右转",
+      "arrival": "到达1"
+    },
+    {
+      "title": "1-2",
+      "instruction": "1回头直行",
+      "arrival": "到达2"
+    },
+    {
+      "title": "2-3",
+      "instruction": "上楼",
+      "arrival": "到达3"
+    },
+    {
+      "title": "3-4",
+      "instruction": "直行（开撤离点）",
+      "arrival": "到达4"
+    },
+    {
+      "title": "4-5",
+      "instruction": "直行",
+      "arrival": "到达5"
+    },
+    {
+      "title": "5-6",
+      "instruction": "下楼",
+      "arrival": "到达6"
+    },
+    {
+      "title": "6-7",
+      "instruction": "大致直行（先右后左）到楼梯上楼。左转到特征房",
+      "arrival": "到达7"
+    },
+    {
+      "title": "7-8",
+      "instruction": "回头大致直行（左）",
+      "arrival": "到达8"
+    },
+    {
+      "title": "8-9",
+      "instruction": "走中大致直行（右）",
+      "arrival": "到达9"
+    }
+  ]
+}

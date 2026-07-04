@@ -1,0 +1,110 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from app.image_indexer import scan_map_images
+from app.route_loader import load_route
+from app.route_state import RouteState
+
+
+class ImageIndexerTests(unittest.TestCase):
+    def test_single_image_folder_uses_folder_path_as_map_id(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "map_images"
+            folder = root / "┣" / "侧门在下"
+            folder.mkdir(parents=True)
+            (folder / "左路右路.png").write_bytes(b"not a real image")
+            (folder / "route.txt").write_text("draft", encoding="utf-8")
+
+            maps = scan_map_images(root, Path(tmp))
+
+            self.assertEqual(len(maps), 1)
+            self.assertEqual(maps[0].map_id, "┣__侧门在下")
+            self.assertEqual(maps[0].display_name, "┣ / 侧门在下")
+            self.assertEqual(maps[0].image_path, Path("map_images") / "┣" / "侧门在下" / "左路右路.png")
+            self.assertEqual(maps[0].route_text_path, Path("map_images") / "┣" / "侧门在下" / "route.txt")
+
+    def test_multi_image_folder_adds_stem_to_map_id(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "map_images"
+            folder = root / "┣" / "侧门在下"
+            folder.mkdir(parents=True)
+            (folder / "a.png").write_bytes(b"")
+            (folder / "b.webp").write_bytes(b"")
+
+            maps = scan_map_images(root, Path(tmp))
+
+            self.assertEqual([item.map_id for item in maps], ["┣__侧门在下__a", "┣__侧门在下__b"])
+            self.assertEqual([item.display_name for item in maps], ["┣ / 侧门在下 / a", "┣ / 侧门在下 / b"])
+
+
+class RouteLoaderTests(unittest.TestCase):
+    def test_loads_valid_route_json(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            routes = Path(tmp) / "routes"
+            routes.mkdir()
+            (routes / "┣__侧门在下.json").write_text(
+                json.dumps(
+                    {
+                        "map_id": "┣__侧门在下",
+                        "display_name": "┣ / 侧门在下",
+                        "steps": [{"title": "0-1", "instruction": "左转直行", "arrival": "到达1"}],
+                    },
+                    ensure_ascii=False,
+                ),
+                encoding="utf-8",
+            )
+
+            result = load_route(routes, "┣__侧门在下")
+
+            self.assertEqual(result.status, "loaded")
+            self.assertEqual(result.steps[0]["title"], "0-1")
+
+    def test_missing_route_reports_txt_draft_when_available(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            result = load_route(Path(tmp) / "routes", "missing", Path("map_images/demo/route.txt"))
+
+            self.assertEqual(result.status, "missing")
+            self.assertIn("已发现路线草稿 txt", result.message)
+
+    def test_invalid_route_reports_invalid_status(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            routes = Path(tmp) / "routes"
+            routes.mkdir()
+            (routes / "bad.json").write_text("{bad json", encoding="utf-8")
+
+            result = load_route(routes, "bad")
+
+            self.assertEqual(result.status, "invalid")
+            self.assertIn("路线 JSON 格式错误", result.message)
+
+    def test_non_object_route_reports_invalid_status(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            routes = Path(tmp) / "routes"
+            routes.mkdir()
+            (routes / "bad.json").write_text("[]", encoding="utf-8")
+
+            result = load_route(routes, "bad")
+
+            self.assertEqual(result.status, "invalid")
+            self.assertIn("路线 JSON 格式错误", result.message)
+
+
+class RouteStateTests(unittest.TestCase):
+    def test_navigation_stays_within_step_bounds_and_resets(self):
+        state = RouteState()
+        state.set_steps([{"title": "0-1"}, {"title": "1-2"}])
+
+        self.assertEqual(state.current_index, 0)
+        self.assertEqual(state.previous_step()["title"], "0-1")
+        self.assertEqual(state.next_step()["title"], "1-2")
+        self.assertEqual(state.next_step()["title"], "1-2")
+
+        state.set_steps([{"title": "new"}])
+        self.assertEqual(state.current_index, 0)
+        self.assertEqual(state.current_step()["title"], "new")
+
+
+if __name__ == "__main__":
+    unittest.main()

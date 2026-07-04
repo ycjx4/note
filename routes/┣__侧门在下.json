@@ -1,0 +1,27 @@
+{
+  "map_id": "┣__侧门在下",
+  "display_name": "┣ / 侧门在下",
+  "steps": [
+    {
+      "title": "0-1",
+      "instruction": "左转直行",
+      "arrival": "到达1"
+    },
+    {
+      "title": "1-2",
+      "instruction": "左左，直行",
+      "arrival": "到达2"
+    },
+    {
+      "title": "2-3",
+      "instruction": "来时路右手，大致直行（左）",
+      "arrival": "到达3"
+    },
+    {
+      "title": "3-4",
+      "instruction": "上楼左侧直行",
+      "arrival": "到达4"
+    }
+  ],
+  "notes": "原始备注包含撤离：大致直行（右）。当前最小验证版暂不处理撤离逻辑。"
+}
