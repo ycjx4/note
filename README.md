@@ -71,11 +71,11 @@ map_images/
       └─ route.txt
 ```
 
-UI 名称来自 `map_images/` 下的文件夹路径，不来自图片文件名。当某个文件夹内只有一张图片时，`map_id` 不加入图片文件名。
+UI 名称来自 `map_images/` 下的文件夹路径和图片文件名。`map_id` 始终加入图片文件名，避免同一地图文件夹内的图片路线和 JSON 文件名脱节。
 
 ## map_id 生成规则
 
-单图文件夹：
+图片文件：
 
 ```text
 map_images/┣/侧门在下/左路右路.png
@@ -84,12 +84,12 @@ map_images/┣/侧门在下/左路右路.png
 生成：
 
 ```text
-map_id: ┣__侧门在下
-display_name: ┣ / 侧门在下
-route: routes/┣__侧门在下.json
+map_id: ┣__侧门在下__左路右路
+display_name: ┣ / 侧门在下 / 左路右路
+route: routes/┣__侧门在下__左路右路.json
 ```
 
-多图文件夹：
+同一文件夹多张图片：
 
 ```text
 map_images/┣/侧门在下/a.png
@@ -107,7 +107,7 @@ display_name: ┣ / 侧门在下 / b
 
 `map_id` 会保留中文和符号，但不会包含路径分隔符，也不会包含 `map_images` 根目录名。
 
-早期“一侧__路线1/2/3”只是草稿命名；当前验证版已改为真实 UI 文件夹名。
+早期“一侧__路线1/2/3”只是草稿命名；当前版本已改为真实 UI 文件夹名和图片名。
 
 ## routes JSON 规则
 
@@ -170,6 +170,14 @@ arrival
 ```
 
 第四行必须为空行并会被忽略。剩余的备注文本会写入 JSON 顶层 `notes` 字段。导入工具不支持多行 `instruction`。
+
+如果导入后需要删除某个地图相关文件以便重新导入，可以运行：
+
+```bash
+python main.py delete
+```
+
+输入 `map_id`、显示名称片段或前缀，例如 `横Y`。工具会列出将删除的图片和路线 JSON，只有输入 `delete` 才会执行删除，并会自动清理空的 `map_images/` 子文件夹。
 
 ## 如何新增地图图片
 

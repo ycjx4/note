@@ -40,9 +40,8 @@ def scan_map_images(map_images_dir: Path, project_root: Path | None = None) -> l
 
         for image_path in images:
             image_stem = image_path.stem
-            include_stem = len(images) > 1
-            id_parts = [*folder_parts, image_stem] if include_stem else folder_parts
-            display_parts = [*folder_parts, image_stem] if include_stem else folder_parts
+            id_parts = [*folder_parts, image_stem]
+            display_parts = [*folder_parts, image_stem]
 
             map_images.append(
                 MapImage(

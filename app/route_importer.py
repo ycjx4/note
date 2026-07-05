@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from app.image_indexer import IMAGE_SUFFIXES
+from app.image_indexer import scan_map_images
 
 
 @dataclass(frozen=True)
@@ -34,6 +35,11 @@ class ImportResult:
     display_name: str
     image_path: Path
     route_path: Path
+
+
+@dataclass(frozen=True)
+class DeleteTargets:
+    files: list[Path]
 
 
 def parse_route_txt(text: str) -> ParsedRoute:
@@ -206,3 +212,82 @@ def run_import_cli(project_root: Path) -> None:
 
         print(f"已写入图片：{result.image_path}")
         print(f"已写入路线：{result.route_path}")
+
+
+def collect_delete_targets(project_root: Path, query: str) -> DeleteTargets:
+    project_root = Path(project_root)
+    query = query.strip()
+    if not query:
+        return DeleteTargets(files=[])
+
+    map_images_dir = project_root / "map_images"
+    routes_dir = project_root / "routes"
+    files: set[Path] = set()
+    matched_map_ids: set[str] = set()
+
+    for map_image in scan_map_images(map_images_dir, project_root):
+        searchable = "\n".join([map_image.map_id, map_image.display_name, str(map_image.image_path)])
+        if query in searchable:
+            matched_map_ids.add(map_image.map_id)
+            files.add(project_root / map_image.image_path)
+
+    route_prefixes = set(matched_map_ids)
+    route_prefixes.add(query)
+    if routes_dir.exists():
+        for route_path in routes_dir.glob("*.json"):
+            route_stem = route_path.stem
+            if any(route_stem == prefix or route_stem.startswith(f"{prefix}__") for prefix in route_prefixes):
+                files.add(route_path)
+
+    return DeleteTargets(files=sorted(files, key=lambda path: path.as_posix()))
+
+
+def delete_targets(project_root: Path, targets: DeleteTargets) -> None:
+    project_root = Path(project_root).resolve()
+    map_images_dir = project_root / "map_images"
+
+    deleted_image_parents: set[Path] = set()
+    for target in targets.files:
+        resolved = Path(target).resolve()
+        if not resolved.is_relative_to(project_root):
+            raise ValueError(f"refusing to delete outside project root: {target}")
+        if not resolved.exists() or not resolved.is_file():
+            continue
+        if resolved.is_relative_to(map_images_dir):
+            deleted_image_parents.add(resolved.parent)
+        resolved.unlink()
+
+    for folder in sorted(deleted_image_parents, key=lambda path: len(path.parts), reverse=True):
+        current = folder
+        while current != map_images_dir and current.is_relative_to(map_images_dir):
+            try:
+                current.rmdir()
+            except OSError:
+                break
+            current = current.parent
+
+
+def format_delete_summary(targets: DeleteTargets) -> str:
+    if not targets.files:
+        return "未找到匹配的地图相关文件。"
+
+    lines = [f"将删除 {len(targets.files)} 个文件："]
+    for path in targets.files:
+        lines.append(f"- {path}")
+    return "\n".join(lines)
+
+
+def run_delete_cli(project_root: Path) -> None:
+    query = input("请输入要删除的 map_id、显示名称片段或前缀：").strip()
+    targets = collect_delete_targets(project_root, query)
+    print(format_delete_summary(targets))
+    if not targets.files:
+        return
+
+    answer = input("确认删除以上文件？输入 delete 确认：").strip()
+    if answer != "delete":
+        print("已取消。")
+        return
+
+    delete_targets(project_root, targets)
+    print("删除完成。")

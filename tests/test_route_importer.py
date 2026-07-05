@@ -5,8 +5,11 @@ from pathlib import Path
 
 from app.route_importer import (
     RoutePair,
+    collect_delete_targets,
+    delete_targets,
     derive_import_identity,
     find_route_pairs,
+    format_delete_summary,
     format_pair_summary,
     parse_route_txt,
     write_imported_pair,
@@ -118,6 +121,51 @@ class RouteImportCliTests(unittest.TestCase):
         self.assertIn("▌_侧门在上_下路", summary)
         self.assertIn("图片：", summary)
         self.assertIn("TXT：", summary)
+
+
+class RouteImportDeleteTests(unittest.TestCase):
+    def test_format_delete_summary_lists_files(self):
+        summary = format_delete_summary(
+            collect_delete_targets(Path("missing"), "none")
+        )
+
+        self.assertEqual(summary, "未找到匹配的地图相关文件。")
+
+    def test_collect_delete_targets_matches_map_fragment_and_related_routes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project_root = Path(tmp)
+            image_path = project_root / "map_images" / "横Y" / "侧门在斜左上" / "斜左下路右路.jpg"
+            image_path.parent.mkdir(parents=True)
+            image_path.write_bytes(b"image")
+            routes_dir = project_root / "routes"
+            routes_dir.mkdir()
+            route_path = routes_dir / "横Y__侧门在斜左上__斜左下路右路.json"
+            route_path.write_text("{}", encoding="utf-8")
+            unrelated_route = routes_dir / "┣__侧门在下__左路右路.json"
+            unrelated_route.write_text("{}", encoding="utf-8")
+
+            targets = collect_delete_targets(project_root, "横Y")
+
+            self.assertIn(image_path, targets.files)
+            self.assertIn(route_path, targets.files)
+            self.assertNotIn(unrelated_route, targets.files)
+
+    def test_delete_targets_removes_files_and_empty_map_folders(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project_root = Path(tmp)
+            image_path = project_root / "map_images" / "横Y" / "侧门在斜左上" / "斜左下路右路.jpg"
+            image_path.parent.mkdir(parents=True)
+            image_path.write_bytes(b"image")
+            route_path = project_root / "routes" / "横Y__侧门在斜左上__斜左下路右路.json"
+            route_path.parent.mkdir()
+            route_path.write_text("{}", encoding="utf-8")
+
+            targets = collect_delete_targets(project_root, "横Y")
+            delete_targets(project_root, targets)
+
+            self.assertFalse(image_path.exists())
+            self.assertFalse(route_path.exists())
+            self.assertFalse((project_root / "map_images" / "横Y").exists())
 
 
 if __name__ == "__main__":

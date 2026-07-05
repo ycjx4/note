@@ -9,7 +9,7 @@ from app.route_state import RouteState
 
 
 class ImageIndexerTests(unittest.TestCase):
-    def test_single_image_folder_uses_folder_path_as_map_id(self):
+    def test_single_image_folder_includes_image_stem_in_map_id(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "map_images"
             folder = root / "┣" / "侧门在下"
@@ -20,8 +20,8 @@ class ImageIndexerTests(unittest.TestCase):
             maps = scan_map_images(root, Path(tmp))
 
             self.assertEqual(len(maps), 1)
-            self.assertEqual(maps[0].map_id, "┣__侧门在下")
-            self.assertEqual(maps[0].display_name, "┣ / 侧门在下")
+            self.assertEqual(maps[0].map_id, "┣__侧门在下__左路右路")
+            self.assertEqual(maps[0].display_name, "┣ / 侧门在下 / 左路右路")
             self.assertEqual(maps[0].image_path, Path("map_images") / "┣" / "侧门在下" / "左路右路.png")
             self.assertEqual(maps[0].route_text_path, Path("map_images") / "┣" / "侧门在下" / "route.txt")
 
