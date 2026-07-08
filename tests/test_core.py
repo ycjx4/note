@@ -1,11 +1,14 @@
 import json
 import tempfile
+import tkinter as tk
 import unittest
 from pathlib import Path
 
 from app.image_indexer import scan_map_images
+from app.overlay import OverlayWindow
 from app.route_loader import load_route
 from app.route_state import RouteState
+from app.toolbox import ToolboxSettings
 
 
 class ImageIndexerTests(unittest.TestCase):
@@ -136,6 +139,54 @@ class RouteStateTests(unittest.TestCase):
 
         self.assertEqual(state.current_index, 0)
         self.assertIsNone(state.current_step())
+
+
+class OverlayWindowTests(unittest.TestCase):
+    def test_battle_mode_uses_context_exit_without_visible_exit_button(self):
+        exit_calls = []
+        root = tk.Tk()
+        root.withdraw()
+        overlay = OverlayWindow(
+            root,
+            ToolboxSettings(),
+            on_previous=lambda: None,
+            on_next=lambda: None,
+            on_exit_battle=lambda: exit_calls.append("exit"),
+        )
+        try:
+            overlay.set_battle_mode(True)
+            overlay.show()
+
+            visible_exit_controls = [
+                widget
+                for widget in self._walk_widgets(overlay.window)
+                if self._widget_text(widget) in {"退出", "退出战斗模式"}
+            ]
+
+            self.assertEqual(visible_exit_controls, [])
+            context_menu = getattr(overlay, "_context_menu", None)
+            self.assertIsNotNone(context_menu)
+            self.assertEqual(context_menu.entrycget(0, "label"), "退出战斗模式")
+
+            context_menu.invoke(0)
+
+            self.assertEqual(exit_calls, ["exit"])
+        finally:
+            overlay.destroy()
+            root.destroy()
+
+    def _walk_widgets(self, widget):
+        if widget is None:
+            return
+        yield widget
+        for child in widget.winfo_children():
+            yield from self._walk_widgets(child)
+
+    def _widget_text(self, widget) -> str:
+        try:
+            return widget.cget("text")
+        except tk.TclError:
+            return ""
 
 
 if __name__ == "__main__":

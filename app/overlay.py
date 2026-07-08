@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import tkinter as tk
 from collections.abc import Callable
-from tkinter import ttk
 
 from app.toolbox import ToolboxSettings
 
@@ -25,6 +24,7 @@ class OverlayWindow:
         self.on_next = on_next
         self.on_exit_battle = on_exit_battle
         self.window: tk.Toplevel | None = None
+        self._context_menu: tk.Menu | None = None
         self.instruction_var = tk.StringVar(value="")
         self._drag_start: tuple[int, int] | None = None
         self._battle_mode = False
@@ -45,6 +45,7 @@ class OverlayWindow:
         if self.window is not None and self.window.winfo_exists():
             self.window.destroy()
         self.window = None
+        self._context_menu = None
 
     def set_instruction(self, text: str) -> None:
         self.instruction_var.set(text or "")
@@ -58,7 +59,7 @@ class OverlayWindow:
     def set_battle_mode(self, active: bool) -> None:
         self._battle_mode = active
         if self.window is not None and self.window.winfo_exists():
-            self._render_exit_button()
+            self._refresh_context_menu()
 
     def _create_window(self) -> None:
         self.window = tk.Toplevel(self.master)
@@ -77,6 +78,7 @@ class OverlayWindow:
         container.grid(row=0, column=0)
         container.bind("<ButtonPress-1>", self._start_drag)
         container.bind("<B1-Motion>", self._drag_window)
+        container.bind("<Button-3>", self._show_context_menu)
 
         label = tk.Label(
             container,
@@ -87,15 +89,18 @@ class OverlayWindow:
             wraplength=520,
             justify="center",
         )
-        label.grid(row=0, column=0, columnspan=3, pady=(0, 6))
+        label.grid(row=0, column=0, columnspan=2, pady=(0, 6))
         label.bind("<ButtonPress-1>", self._start_drag)
         label.bind("<B1-Motion>", self._drag_window)
+        label.bind("<Button-3>", self._show_context_menu)
 
-        self._make_arrow(container, "←", self.on_previous).grid(row=1, column=0, padx=10)
-        self._exit_holder = tk.Frame(container, bg=TRANSPARENT_COLOR)
-        self._exit_holder.grid(row=1, column=1, padx=10)
-        self._make_arrow(container, "→", self.on_next).grid(row=1, column=2, padx=10)
-        self._render_exit_button()
+        previous_arrow = self._make_arrow(container, "←", self.on_previous)
+        previous_arrow.grid(row=1, column=0, padx=10)
+        next_arrow = self._make_arrow(container, "→", self.on_next)
+        next_arrow.grid(row=1, column=1, padx=10)
+
+        self._context_menu = tk.Menu(self.window, tearoff=False)
+        self._refresh_context_menu()
 
     def _make_arrow(self, parent: tk.Frame, text: str, command: Callable[[], None]) -> tk.Label:
         label = tk.Label(
@@ -111,6 +116,7 @@ class OverlayWindow:
             cursor="hand2",
         )
         label.bind("<Button-1>", lambda _event: command())
+        label.bind("<Button-3>", self._show_context_menu)
         label.bind(
             "<Enter>",
             lambda _event: label.config(
@@ -121,13 +127,21 @@ class OverlayWindow:
         label.bind("<Leave>", lambda _event: label.config(highlightthickness=0))
         return label
 
-    def _render_exit_button(self) -> None:
-        if not hasattr(self, "_exit_holder"):
+    def _refresh_context_menu(self) -> None:
+        if self._context_menu is None:
             return
-        for child in self._exit_holder.winfo_children():
-            child.destroy()
+        self._context_menu.delete(0, "end")
         if self._battle_mode:
-            ttk.Button(self._exit_holder, text="退出", command=self.on_exit_battle).grid(row=0, column=0)
+            self._context_menu.add_command(label="退出战斗模式", command=self.on_exit_battle)
+
+    def _show_context_menu(self, event: tk.Event) -> str | None:
+        if not self._battle_mode or self._context_menu is None:
+            return None
+        if self._context_menu.index("end") is None:
+            return None
+        self._context_menu.tk_popup(event.x_root, event.y_root)
+        self._context_menu.grab_release()
+        return "break"
 
     def _start_drag(self, event: tk.Event) -> None:
         self._drag_start = (event.x_root, event.y_root)
