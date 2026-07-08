@@ -4,9 +4,13 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import ttk
 
+from app.global_hotkeys import GlobalHotkeyController
 from app.image_indexer import MapImage, scan_map_images
+from app.image_viewer import RouteImageViewer
+from app.overlay import OverlayWindow
 from app.route_loader import RouteResult, load_route
 from app.route_state import RouteState
+from app.toolbox import ToolboxSettings
 
 try:
     from PIL import Image, ImageTk
@@ -30,15 +34,34 @@ class RouteHintApp:
         self.root.title("加页手记路线提示器")
         self.root.geometry("980x760")
         self.root.minsize(760, 560)
+        self.root.protocol("WM_DELETE_WINDOW", self.close)
 
         self.map_var = tk.StringVar()
         self.show_image_var = tk.BooleanVar(value=True)
+        self.toolbox_settings = ToolboxSettings()
+        self.overlay_var = tk.BooleanVar(value=self.toolbox_settings.overlay_enabled)
+        self.rapid_press_var = tk.BooleanVar(value=self.toolbox_settings.rapid_press_enabled)
+        self.next_hotkey_var = tk.StringVar(value=self.toolbox_settings.next_hotkey)
+        self.rapid_press_key_var = tk.StringVar(value=self.toolbox_settings.rapid_press_key)
+        self.rapid_press_count_var = tk.IntVar(value=self.toolbox_settings.rapid_press_count)
+        self.hotkey_status_var = tk.StringVar(value="全局热键未启用。")
+        self.overlay: OverlayWindow | None = None
+        self.hotkeys: GlobalHotkeyController | None = None
+        self.image_viewer: RouteImageViewer | None = None
+        self.in_battle_mode = False
 
         self._build_widgets()
         self.refresh_maps()
 
     def run(self) -> None:
         self.root.mainloop()
+
+    def close(self) -> None:
+        if self.hotkeys is not None:
+            self.hotkeys.stop()
+        if self.overlay is not None:
+            self.overlay.destroy()
+        self.root.destroy()
 
     def _build_widgets(self) -> None:
         self.root.columnconfigure(0, weight=1)
@@ -67,8 +90,14 @@ class RouteHintApp:
         self.image_frame.grid(row=2, column=0, sticky="nsew")
         self.image_frame.columnconfigure(0, weight=1)
         self.image_frame.rowconfigure(0, weight=1)
-        self.image_label = ttk.Label(self.image_frame, text="该地图暂无图片", anchor="center")
-        self.image_label.grid(row=0, column=0, sticky="nsew")
+        self.image_viewer = RouteImageViewer(self.image_frame, Image, ImageTk) if Image is not None and ImageTk is not None else None
+        self.image_label = self.image_viewer.label if self.image_viewer is not None else ttk.Label(
+            self.image_frame,
+            text="该地图暂无图片",
+            anchor="center",
+        )
+        if self.image_viewer is None:
+            self.image_label.grid(row=0, column=0, sticky="nsew")
 
         route_frame = ttk.LabelFrame(self.root, text="路线提示", padding=12)
         route_frame.grid(row=3, column=0, sticky="ew", padx=10, pady=8)
@@ -86,11 +115,25 @@ class RouteHintApp:
 
         bottom = ttk.Frame(self.root, padding=(10, 0, 10, 10))
         bottom.grid(row=4, column=0, sticky="ew")
-        bottom.columnconfigure(2, weight=1)
+        bottom.columnconfigure(8, weight=1)
         ttk.Button(bottom, text="上一步", command=self.previous_step).grid(row=0, column=0, padx=(0, 8))
-        ttk.Button(bottom, text="下一步", command=self.next_step).grid(row=0, column=1, padx=(0, 16))
-        ttk.Label(bottom, text="热键配置：待扩展").grid(row=0, column=2, sticky="w")
-        ttk.Label(bottom, text="扩展按钮区：待扩展").grid(row=0, column=3, sticky="e")
+        ttk.Button(bottom, text="下一步", command=self.next_step).grid(row=0, column=1, padx=(0, 12))
+        ttk.Checkbutton(bottom, text="显示悬浮窗", variable=self.overlay_var, command=self._toggle_overlay).grid(row=0, column=2, padx=(0, 8))
+        ttk.Button(bottom, text="进入战斗模式", command=self.enter_battle_mode).grid(row=0, column=3, padx=(0, 8))
+        ttk.Button(bottom, text="重置悬浮窗位置", command=self.reset_overlay_position).grid(row=0, column=4, padx=(0, 8))
+        ttk.Button(bottom, text="刷新当前路线", command=self.reload_current_route).grid(row=0, column=5, padx=(0, 8))
+
+        hotkey_row = ttk.Frame(self.root, padding=(10, 0, 10, 8))
+        hotkey_row.grid(row=5, column=0, sticky="ew")
+        ttk.Label(hotkey_row, text="下一步热键").grid(row=0, column=0, padx=(0, 4))
+        ttk.Entry(hotkey_row, textvariable=self.next_hotkey_var, width=8).grid(row=0, column=1, padx=(0, 10))
+        ttk.Checkbutton(hotkey_row, text="启用连按", variable=self.rapid_press_var).grid(row=0, column=2, padx=(0, 8))
+        ttk.Label(hotkey_row, text="连按键").grid(row=0, column=3, padx=(0, 4))
+        ttk.Entry(hotkey_row, textvariable=self.rapid_press_key_var, width=8).grid(row=0, column=4, padx=(0, 10))
+        ttk.Label(hotkey_row, text="连按次数").grid(row=0, column=5, padx=(0, 4))
+        ttk.Spinbox(hotkey_row, from_=2, to=20, textvariable=self.rapid_press_count_var, width=5).grid(row=0, column=6, padx=(0, 10))
+        ttk.Button(hotkey_row, text="应用热键", command=self.apply_hotkeys).grid(row=0, column=7, padx=(0, 10))
+        ttk.Label(hotkey_row, textvariable=self.hotkey_status_var).grid(row=0, column=8, sticky="w")
 
     def refresh_maps(self) -> None:
         previous_id = self.selected_map.map_id if self.selected_map else None
@@ -136,6 +179,85 @@ class RouteHintApp:
         self.route_state.next_step()
         self._render_route()
 
+    def _current_instruction(self) -> str:
+        step = self.route_state.current_step()
+        if step is None or self.loaded_route is None or self.loaded_route.status != "loaded":
+            return ""
+        return str(step.get("instruction", ""))
+
+    def _sync_overlay(self) -> None:
+        if self.overlay is not None:
+            self.overlay.set_instruction(self._current_instruction())
+
+    def _settings_from_ui(self) -> ToolboxSettings:
+        return ToolboxSettings(
+            overlay_enabled=self.overlay_var.get(),
+            next_hotkey=self.next_hotkey_var.get(),
+            rapid_press_enabled=self.rapid_press_var.get(),
+            rapid_press_key=self.rapid_press_key_var.get(),
+            rapid_press_count=self.rapid_press_count_var.get(),
+        ).normalized()
+
+    def _ensure_overlay(self) -> OverlayWindow:
+        if self.overlay is None:
+            self.overlay = OverlayWindow(
+                self.root,
+                self._settings_from_ui(),
+                self.previous_step,
+                self.next_step,
+                self.exit_battle_mode,
+            )
+            self.overlay.set_instruction(self._current_instruction())
+        return self.overlay
+
+    def _toggle_overlay(self) -> None:
+        overlay = self._ensure_overlay()
+        if self.overlay_var.get():
+            overlay.show()
+        else:
+            overlay.hide()
+
+    def reset_overlay_position(self) -> None:
+        self._ensure_overlay().reset_position()
+
+    def apply_hotkeys(self) -> None:
+        settings = self._settings_from_ui()
+        if self.hotkeys is not None:
+            self.hotkeys.stop()
+        self.hotkeys = GlobalHotkeyController(
+            settings=settings,
+            scheduler=lambda callback: self.root.after(0, callback),
+            on_next_step=self.next_step,
+        )
+        ok, message = self.hotkeys.start()
+        self.hotkey_status_var.set(message)
+
+    def enter_battle_mode(self) -> None:
+        self.in_battle_mode = True
+        self.overlay_var.set(True)
+        overlay = self._ensure_overlay()
+        overlay.set_battle_mode(True)
+        overlay.show()
+        self.apply_hotkeys()
+        self.root.withdraw()
+
+    def exit_battle_mode(self) -> None:
+        self.in_battle_mode = False
+        if self.overlay is not None:
+            self.overlay.set_battle_mode(False)
+        if self.hotkeys is not None:
+            self.hotkeys.stop()
+            self.hotkey_status_var.set("全局热键未启用。")
+        self.root.deiconify()
+        self.root.lift()
+
+    def reload_current_route(self) -> None:
+        if self.selected_map is None:
+            return
+        self.loaded_route = load_route(self.routes_dir, self.selected_map.map_id, self.selected_map.route_text_path)
+        self.route_state.set_steps(self.loaded_route.steps if self.loaded_route.status == "loaded" else [], preserve_index=True)
+        self._render_route()
+
     def _render_route(self) -> None:
         if self.loaded_route is None:
             self._set_route_message("未选择地图。")
@@ -154,12 +276,14 @@ class RouteHintApp:
         self.instruction_label.config(text=step.get("instruction", ""))
         self.arrival_label.config(text=step.get("arrival", ""))
         self.progress_label.config(text=self.route_state.progress_text())
+        self._sync_overlay()
 
     def _set_route_message(self, message: str) -> None:
         self.step_title_label.config(text=message)
         self.instruction_label.config(text="")
         self.arrival_label.config(text="")
         self.progress_label.config(text="0 / 0")
+        self._sync_overlay()
 
     def _toggle_image_area(self) -> None:
         if self.show_image_var.get():
@@ -180,23 +304,22 @@ class RouteHintApp:
             self._show_image_message("地图图片未找到")
             return
 
-        if Image is None or ImageTk is None:
+        if Image is None or ImageTk is None or self.image_viewer is None:
             self._show_image_message("需要安装 Pillow 后才能显示图片：pip install -r requirements.txt")
             return
 
         try:
-            with Image.open(image_path) as image:
-                image.thumbnail((920, 420))
-                self._photo_image = ImageTk.PhotoImage(image.copy())
+            self.image_viewer.show_image(image_path)
+            self._photo_image = self.image_viewer.photo_image
         except Exception:
             self._show_image_message("地图图片无法读取")
-            return
-
-        self.image_label.config(image=self._photo_image, text="")
 
     def _show_image_message(self, message: str) -> None:
         self._photo_image = None
-        self.image_label.config(image="", text=message)
+        if self.image_viewer is not None:
+            self.image_viewer.show_message(message)
+        else:
+            self.image_label.config(image="", text=message)
 
 
 def run_app(project_root: Path) -> None:
