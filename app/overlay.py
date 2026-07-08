@@ -7,6 +7,7 @@ from app.toolbox import ToolboxSettings
 
 
 TRANSPARENT_COLOR = "#010203"
+ARROW_HITBOX_COLOR = "#111111"
 
 
 class OverlayWindow:
@@ -102,30 +103,44 @@ class OverlayWindow:
         self._context_menu = tk.Menu(self.window, tearoff=False)
         self._refresh_context_menu()
 
-    def _make_arrow(self, parent: tk.Frame, text: str, command: Callable[[], None]) -> tk.Label:
-        label = tk.Label(
+    def _make_arrow(self, parent: tk.Frame, text: str, command: Callable[[], None]) -> tk.Frame:
+        hitbox = tk.Frame(
             parent,
+            bg=ARROW_HITBOX_COLOR,
+            highlightthickness=0,
+            highlightbackground=self.settings.overlay_hover_border_color,
+            cursor="hand2",
+        )
+        label = tk.Label(
+            hitbox,
             text=text,
-            bg=TRANSPARENT_COLOR,
+            bg=ARROW_HITBOX_COLOR,
             fg=self.settings.overlay_text_color,
-            borderwidth=2,
+            borderwidth=0,
             relief="flat",
             font=("Microsoft YaHei UI", 18, "bold"),
             padx=12,
             pady=2,
             cursor="hand2",
         )
-        label.bind("<Button-1>", lambda _event: command())
-        label.bind("<Button-3>", self._show_context_menu)
-        label.bind(
-            "<Enter>",
-            lambda _event: label.config(
-                highlightthickness=2,
-                highlightbackground=self.settings.overlay_hover_border_color,
-            ),
-        )
-        label.bind("<Leave>", lambda _event: label.config(highlightthickness=0))
-        return label
+        label.grid(row=0, column=0, sticky="nsew")
+
+        def on_enter(_event: tk.Event) -> None:
+            hitbox.config(highlightthickness=2)
+
+        def on_leave(_event: tk.Event) -> None:
+            hitbox.config(highlightthickness=0)
+
+        def on_click(_event: tk.Event) -> str:
+            command()
+            return "break"
+
+        for widget in (hitbox, label):
+            widget.bind("<Button-1>", on_click)
+            widget.bind("<Button-3>", self._show_context_menu)
+            widget.bind("<Enter>", on_enter)
+            widget.bind("<Leave>", on_leave)
+        return hitbox
 
     def _refresh_context_menu(self) -> None:
         if self._context_menu is None:

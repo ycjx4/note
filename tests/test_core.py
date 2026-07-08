@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 from app.image_viewer import RouteImageViewer
 from app.image_indexer import scan_map_images
-from app.overlay import OverlayWindow
+from app.overlay import ARROW_HITBOX_COLOR, OverlayWindow
 from app.route_loader import load_route
 from app.route_state import RouteState
 from app.toolbox import ToolboxSettings
@@ -169,6 +169,37 @@ class RouteImageViewerTests(unittest.TestCase):
 
 
 class OverlayWindowTests(unittest.TestCase):
+    def test_arrow_hitbox_matches_hover_box_and_is_clickable(self):
+        next_calls = []
+        root = tk.Tk()
+        root.withdraw()
+        overlay = OverlayWindow(
+            root,
+            ToolboxSettings(),
+            on_previous=lambda: None,
+            on_next=lambda: next_calls.append("next"),
+            on_exit_battle=lambda: None,
+        )
+        try:
+            overlay.show()
+            root.update()
+            next_hitbox = self._arrow_hitbox(overlay.window, "→")
+
+            self.assertEqual(next_hitbox.cget("bg"), ARROW_HITBOX_COLOR)
+            next_hitbox.event_generate("<Enter>")
+            root.update()
+
+            self.assertEqual(int(next_hitbox.cget("highlightthickness")), 2)
+            self.assertEqual(next_hitbox.cget("highlightbackground"), "yellow")
+
+            next_hitbox.event_generate("<Button-1>")
+            root.update()
+
+            self.assertEqual(next_calls, ["next"])
+        finally:
+            overlay.destroy()
+            root.destroy()
+
     def test_battle_mode_uses_context_exit_without_visible_exit_button(self):
         exit_calls = []
         root = tk.Tk()
@@ -214,6 +245,14 @@ class OverlayWindowTests(unittest.TestCase):
             return widget.cget("text")
         except tk.TclError:
             return ""
+
+    def _arrow_hitbox(self, widget, arrow_text: str):
+        for child in self._walk_widgets(widget):
+            if isinstance(child, tk.Frame) and any(
+                self._widget_text(grandchild) == arrow_text for grandchild in child.winfo_children()
+            ):
+                return child
+        self.fail(f"Arrow hitbox not found: {arrow_text}")
 
 
 if __name__ == "__main__":
