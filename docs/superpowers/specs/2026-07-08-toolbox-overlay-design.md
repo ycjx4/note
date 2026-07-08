@@ -31,7 +31,7 @@ route wording is hardcoded into UI logic.
 - Add a way to reload the current route JSON so experimental `instruction`
   wording can be edited and checked without restarting the app.
 - Allow route images to be zoomed with the mouse wheel after double-clicking the
-  image; clicking outside the image exits zoom mode.
+  image, dragged while zoomed, and exited by clicking outside the image.
 - Provide guidance for syncing validated route assets to GitHub.
 
 ## Non-Goals
@@ -187,18 +187,17 @@ Behavior:
 
 - Double-clicking the image enters zoom mode.
 - While zoom mode is active, the mouse wheel changes the zoom level.
+- While zoom mode is active, dragging the image pans the zoomed view.
 - Clicking outside the image exits zoom mode.
 - Zooming does not modify the source image file.
 - Selecting a different map resets zoom state.
 
 Initial scope:
 
-- Zoom around the image center.
+- Zoom around the image center until the user drags the view.
 - Clamp zoom to a practical range such as 0.5x to 4x.
-- Do not require drag-to-pan in the first implementation.
-
-If enlarged images are difficult to inspect without panning, drag-to-pan should
-be added in a follow-up.
+- Keep pan offsets bounded enough that the image cannot be dragged completely
+  out of view.
 
 ## Data Flow
 
@@ -265,6 +264,8 @@ Manual verification:
 - Battle mode hides the main window and can be exited reliably.
 - Image zoom starts on double-click, responds to the wheel, and exits when
   clicking outside the image.
+- Dragging while zoomed pans the enlarged image without moving or editing the
+  source image file.
 
 ## GitHub Asset Sync Guidance
 
@@ -293,7 +294,6 @@ makes them necessary:
 
 - Named battle-mode presets.
 - Overlay font, color, opacity, and position persistence in `settings.json`.
-- Drag-to-pan while route images are zoomed.
 - Overlay fade-in, flash-on-next-step, or danger-color effects.
 - Click-through overlay mode.
 - Hotkeys for previous step as well as next step.
