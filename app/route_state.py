@@ -12,9 +12,15 @@ class RouteState:
     def steps(self) -> list[dict[str, Any]]:
         return self._steps
 
-    def set_steps(self, steps: list[dict[str, Any]]) -> None:
+    def set_steps(self, steps: list[dict[str, Any]], preserve_index: bool = False) -> None:
+        previous_index = self.current_index
         self._steps = list(steps)
-        self.current_index = 0
+        if not self._steps:
+            self.current_index = 0
+        elif preserve_index:
+            self.current_index = min(previous_index, len(self._steps) - 1)
+        else:
+            self.current_index = 0
 
     def current_step(self) -> dict[str, Any] | None:
         if not self._steps:

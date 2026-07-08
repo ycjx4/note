@@ -105,6 +105,38 @@ class RouteStateTests(unittest.TestCase):
         self.assertEqual(state.current_index, 0)
         self.assertEqual(state.current_step()["title"], "new")
 
+    def test_set_steps_can_preserve_current_index(self):
+        state = RouteState()
+        state.set_steps([{"title": "0"}, {"title": "1"}, {"title": "2"}])
+        state.next_step()
+        state.next_step()
+
+        state.set_steps([{"title": "new-0"}, {"title": "new-1"}, {"title": "new-2"}], preserve_index=True)
+
+        self.assertEqual(state.current_index, 2)
+        self.assertEqual(state.current_step()["title"], "new-2")
+
+    def test_set_steps_preserve_current_index_clamps_to_last_step(self):
+        state = RouteState()
+        state.set_steps([{"title": "0"}, {"title": "1"}, {"title": "2"}])
+        state.next_step()
+        state.next_step()
+
+        state.set_steps([{"title": "new-0"}], preserve_index=True)
+
+        self.assertEqual(state.current_index, 0)
+        self.assertEqual(state.current_step()["title"], "new-0")
+
+    def test_set_steps_preserve_current_index_handles_empty_steps(self):
+        state = RouteState()
+        state.set_steps([{"title": "0"}, {"title": "1"}])
+        state.next_step()
+
+        state.set_steps([], preserve_index=True)
+
+        self.assertEqual(state.current_index, 0)
+        self.assertIsNone(state.current_step())
+
 
 if __name__ == "__main__":
     unittest.main()
