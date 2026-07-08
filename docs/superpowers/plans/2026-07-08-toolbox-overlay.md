@@ -1225,7 +1225,7 @@ Add:
 
 - [ ] **Step 11: Run tests and smoke import**
 
-Run: `python -m unittest discover -v`
+Run: `python -m unittest discover -s tests -v`
 
 Expected: PASS for all tests.
 
@@ -1279,7 +1279,7 @@ Add this section after the current image display dependency note:
 
 - [ ] **Step 2: Run automated verification**
 
-Run: `python -m unittest discover -v`
+Run: `python -m unittest discover -s tests -v`
 
 Expected: PASS for all tests.
 
