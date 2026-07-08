@@ -20,10 +20,11 @@ class RouteImageViewer:
         self._pan_y = 0
         self._zooming = False
         self._drag_start: tuple[int, int] | None = None
+        self._displayed_image_bounds: tuple[int, int, int, int] | None = None
 
         self.label.bind("<Double-Button-1>", self._enter_zoom)
         self.label.bind("<MouseWheel>", self._on_mouse_wheel)
-        self.label.bind("<ButtonPress-1>", self._start_pan)
+        self.label.bind("<ButtonPress-1>", self._on_label_button_press)
         self.label.bind("<B1-Motion>", self._pan)
         self.parent.bind("<Button-1>", self._maybe_exit_zoom)
 
@@ -44,6 +45,7 @@ class RouteImageViewer:
     def show_message(self, message: str) -> None:
         self._source_image = None
         self._photo_image = None
+        self._displayed_image_bounds = None
         self.label.config(image="", text=message)
 
     def reset_zoom(self) -> None:
@@ -83,10 +85,19 @@ class RouteImageViewer:
         self._bound_pan()
         self._render()
 
-    def _maybe_exit_zoom(self, event: tk.Event) -> None:
-        if event.widget is not self.label and self._zooming:
-            self.reset_zoom()
-            self._render()
+    def _on_label_button_press(self, event: tk.Event) -> None:
+        if self._maybe_exit_zoom(event):
+            return
+        self._start_pan(event)
+
+    def _maybe_exit_zoom(self, event: tk.Event) -> bool:
+        if not self._zooming:
+            return False
+        if event.widget is self.label and self._point_is_in_displayed_image(event.x, event.y):
+            return False
+        self.reset_zoom()
+        self._render()
+        return True
 
     def _render(self) -> None:
         if self._source_image is None:
@@ -96,6 +107,8 @@ class RouteImageViewer:
         available_height = max(100, self.parent.winfo_height() or 420)
         base = self._source_image.copy()
         base.thumbnail((available_width, available_height))
+        x = (available_width - base.width) // 2
+        y = (available_height - base.height) // 2
         if self._zooming:
             width = max(1, int(base.width * self._zoom))
             height = max(1, int(base.height * self._zoom))
@@ -103,10 +116,47 @@ class RouteImageViewer:
             canvas = self.image_module.new("RGBA", (available_width, available_height), (0, 0, 0, 0))
             x = (available_width - width) // 2 + self._pan_x
             y = (available_height - height) // 2 + self._pan_y
+            self._displayed_image_bounds = self._visible_bounds(x, y, width, height, available_width, available_height)
             self._paste_visible_region(canvas, base.convert("RGBA"), x, y)
             base = canvas
+        else:
+            self._displayed_image_bounds = self._visible_bounds(
+                x,
+                y,
+                base.width,
+                base.height,
+                available_width,
+                available_height,
+            )
         self._photo_image = self.image_tk_module.PhotoImage(base)
         self.label.config(image=self._photo_image, text="")
+
+    def _point_is_in_displayed_image(self, x: int, y: int) -> bool:
+        return self._bounds_contain_point(self._displayed_image_bounds, x, y)
+
+    @staticmethod
+    def _bounds_contain_point(bounds: tuple[int, int, int, int] | None, x: int, y: int) -> bool:
+        if bounds is None:
+            return False
+        left, top, right, bottom = bounds
+        return left <= x < right and top <= y < bottom
+
+    @staticmethod
+    def _visible_bounds(
+        x: int,
+        y: int,
+        width: int,
+        height: int,
+        container_width: int,
+        container_height: int,
+    ) -> tuple[int, int, int, int] | None:
+        left = max(0, x)
+        top = max(0, y)
+        right = min(container_width, x + width)
+        bottom = min(container_height, y + height)
+        if right <= left or bottom <= top:
+            return None
+        return left, top, right, bottom
 
     def _paste_visible_region(self, canvas: Any, image: Any, x: int, y: int) -> None:
         left = max(0, -x)

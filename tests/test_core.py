@@ -3,7 +3,9 @@ import tempfile
 import tkinter as tk
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
+from app.image_viewer import RouteImageViewer
 from app.image_indexer import scan_map_images
 from app.overlay import OverlayWindow
 from app.route_loader import load_route
@@ -139,6 +141,31 @@ class RouteStateTests(unittest.TestCase):
 
         self.assertEqual(state.current_index, 0)
         self.assertIsNone(state.current_step())
+
+
+class RouteImageViewerTests(unittest.TestCase):
+    def test_zoomed_label_click_outside_displayed_image_exits_zoom(self):
+        label = object()
+        viewer = RouteImageViewer.__new__(RouteImageViewer)
+        viewer.label = label
+        viewer._zooming = True
+        viewer._displayed_image_bounds = (10, 10, 90, 90)
+        calls = []
+
+        def reset_zoom():
+            calls.append("reset")
+            viewer._zooming = False
+
+        viewer.reset_zoom = reset_zoom
+        viewer._render = lambda: calls.append("render")
+
+        RouteImageViewer._maybe_exit_zoom(
+            viewer,
+            SimpleNamespace(widget=label, x=5, y=50),
+        )
+
+        self.assertFalse(viewer._zooming)
+        self.assertEqual(calls, ["reset", "render"])
 
 
 class OverlayWindowTests(unittest.TestCase):
